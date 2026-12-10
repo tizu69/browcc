@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"image/color"
 	"log"
 	"math"
@@ -39,33 +40,105 @@ var (
 )
 
 type Brow struct {
-	page                   *rod.Page
 	mu                     sync.RWMutex
+	page                   *rod.Page
 	W, H                   int
 	ctrl, alt, shift, meta bool
+	cancel                 context.CancelFunc
 }
 
 func NewBrow() *Brow {
 	b := &Brow{}
 	b.page = r.MustPage()
+	ctx, cancel := context.WithCancel(context.Background())
+	b.cancel = cancel
+
+	go r.Context(ctx).EachEvent(func(e *proto.TargetTargetCreated) {
+		b.mu.RLock()
+		cur := b.page
+		b.mu.RUnlock()
+		if e.TargetInfo.OpenerID != cur.TargetID {
+			return
+		}
+		if e.TargetInfo.Type != proto.TargetTargetInfoTypePage {
+			return
+		}
+		newPage, err := r.Context(ctx).PageFromTarget(e.TargetInfo.TargetID)
+		if err != nil {
+			log.Println("new tab:", err)
+			return
+		}
+		b.mu.Lock()
+		old := b.page
+		b.page = newPage
+		w, h := b.W, b.H
+		b.mu.Unlock()
+		if w > 0 && h > 0 {
+			_ = newPage.SetViewport(&proto.EmulationSetDeviceMetricsOverride{
+				Width:             w * cellW,
+				Height:            h * cellH,
+				DeviceScaleFactor: 1.0,
+				Mobile:            true,
+			})
+		}
+		if old.TargetID != newPage.TargetID {
+			_ = old.Close()
+		}
+	})()
+
 	go func() {
 		for {
-			if b.page.GetContext().Err() != nil {
+			b.mu.RLock()
+			p := b.page
+			w, h := b.W, b.H
+			b.mu.RUnlock()
+			if p.GetContext().Err() != nil {
 				return
 			}
-			if err := b.page.AddStyleTag("", css); err != nil {
+			if err := p.AddStyleTag("", css); err != nil {
 				log.Println("cannot set style", err)
 			}
-			w, h := b.Size()
-			b.page.MustSetViewport(w*cellW, h*cellH, 1, true)
-			time.Sleep(2 * time.Second)
+			if w > 0 && h > 0 {
+				_ = p.SetViewport(&proto.EmulationSetDeviceMetricsOverride{
+					Width:             w * cellW,
+					Height:            h * cellH,
+					DeviceScaleFactor: 1.0,
+					Mobile:            true,
+				})
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(2 * time.Second):
+			}
 		}
 	}()
 	return b
 }
 
-func (b *Brow) Close()              { b.page.MustClose() }
-func (b *Brow) Navigate(url string) { b.page.Navigate(url) }
+func (b *Brow) Close() {
+	b.mu.RLock()
+	p := b.page
+	cancel := b.cancel
+	b.mu.RUnlock()
+	if cancel != nil {
+		cancel()
+	}
+	_ = p.Close()
+}
+
+func (b *Brow) Navigate(url string) {
+	b.mu.RLock()
+	p := b.page
+	b.mu.RUnlock()
+	p.Navigate(url)
+}
+
+func (b *Brow) pageRef() *rod.Page {
+	b.mu.RLock()
+	defer b.mu.RUnlock()
+	return b.page
+}
 
 func (b *Brow) Size() (int, int) {
 	b.mu.RLock()
@@ -74,10 +147,16 @@ func (b *Brow) Size() (int, int) {
 }
 
 func (b *Brow) Resize(w, h int) {
-	b.page.MustSetViewport(w*cellW, h*cellH, 1, true)
 	b.mu.Lock()
 	b.W, b.H = w, h
+	p := b.page
 	b.mu.Unlock()
+	_ = p.SetViewport(&proto.EmulationSetDeviceMetricsOverride{
+		Width:             w * cellW,
+		Height:            h * cellH,
+		DeviceScaleFactor: 1.0,
+		Mobile:            true,
+	})
 }
 
 func (b *Brow) cellToPx(x, y int) (float64, float64) {
@@ -97,30 +176,30 @@ func ccMouseButton(btn int) proto.InputMouseButton {
 
 func (b *Brow) MouseClick(btn, x, y int) {
 	px, py := b.cellToPx(x, y)
-	b.page.Mouse.MustMoveTo(px, py).MustDown(ccMouseButton(btn))
+	b.pageRef().Mouse.MustMoveTo(px, py).MustDown(ccMouseButton(btn))
 }
 
 func (b *Brow) MouseUp(btn, x, y int) {
 	px, py := b.cellToPx(x, y)
-	b.page.Mouse.MustMoveTo(px, py).MustUp(ccMouseButton(btn))
+	b.pageRef().Mouse.MustMoveTo(px, py).MustUp(ccMouseButton(btn))
 }
 
 func (b *Brow) MouseDrag(btn, x, y int) {
 	px, py := b.cellToPx(x, y)
-	b.page.Mouse.MustMoveTo(px, py)
+	b.pageRef().Mouse.MustMoveTo(px, py)
 }
 
 func (b *Brow) MouseScroll(dir, x, y int) {
 	px, py := b.cellToPx(x, y)
-	b.page.Mouse.MustMoveTo(px, py).MustScroll(0, float64(dir)*60)
+	b.pageRef().Mouse.MustMoveTo(px, py).MustScroll(0, float64(dir)*60)
 }
 
 func (b *Brow) Char(ch string) {
-	_ = b.page.InsertText(ch)
+	_ = b.pageRef().InsertText(ch)
 }
 
 func (b *Brow) Paste(text string) {
-	_ = b.page.InsertText(text)
+	_ = b.pageRef().InsertText(text)
 }
 
 func isPrintableCCKey(code int) bool { return code >= 32 && code <= 96 }
@@ -140,11 +219,11 @@ func (b *Brow) KeyDown(code int) {
 	case input.MetaLeft, input.MetaRight:
 		b.meta = true
 	}
-	// pintable keys are handled via char events unless a modifier is active
+	// printable keys are handled via char events unless a modifier is active
 	if isPrintableCCKey(code) && !b.ctrl && !b.alt && !b.meta {
 		return
 	}
-	_ = b.page.Keyboard.Press(k)
+	_ = b.pageRef().Keyboard.Press(k)
 }
 
 func (b *Brow) KeyUp(code int) {
@@ -166,7 +245,7 @@ func (b *Brow) KeyUp(code int) {
 	if wasPrintableNoMod {
 		return
 	}
-	_ = b.page.Keyboard.Release(k)
+	_ = b.pageRef().Keyboard.Release(k)
 }
 
 func ccKey(code int) (input.Key, bool) {
@@ -257,7 +336,7 @@ func ccKey(code int) (input.Key, bool) {
 }
 
 func (b *Brow) Capture() ([]byte, error) {
-	return b.page.Screenshot(false, nil)
+	return b.pageRef().Screenshot(false, nil)
 }
 
 type TextRepresentation struct {
@@ -308,9 +387,10 @@ func parseRGB(s string) (color.RGBA, bool) {
 
 func (b *Brow) Text() ([]TextRepresentation, error) {
 	w, h := b.Size()
+	p := b.pageRef()
 	snap, err := proto.DOMSnapshotCaptureSnapshot{
 		ComputedStyles: []string{"color", "visibility", "opacity", "display", "clip-path", "clip", "overflow-x", "overflow-y"},
-	}.Call(b.page)
+	}.Call(p)
 	if err != nil {
 		return nil, err
 	}
