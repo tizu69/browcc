@@ -54,6 +54,7 @@ func (e envelope) MarshalJSON() ([]byte, error) {
 type Redraw struct {
 	P []color.RGBA
 	C [][]int
+	T []TextRepresentation
 }
 
 func (Redraw) typ() string { return "redraw" }

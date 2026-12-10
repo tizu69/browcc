@@ -64,7 +64,15 @@ func main() {
 					if err != nil {
 						log.Fatal(err)
 					}
-					img, allcolors := SimplifyColors(img, 16)
+					text, err := b.Text()
+					if err != nil {
+						log.Fatal(err)
+					}
+					extras := make([]color.RGBA, 0, len(text))
+					for _, t := range text {
+						extras = append(extras, t.Color)
+					}
+					img, allcolors := SimplifyColors(img, 16, extras...)
 					cells := [][]int{}
 					for x := 0; x < b.W*2; x++ {
 						for y := 0; y < b.H*3; y++ {
@@ -76,9 +84,11 @@ func main() {
 							cells[y] = append(cells[y], slices.Index(allcolors, rc))
 						}
 					}
+					for i := range text {
+						text[i].FG = closestPaletteIndex(text[i].Color, allcolors)
+					}
 					if err := wsjson.Write(ctx, c, envelope{Redraw{
-						P: allcolors,
-						C: cells,
+						P: allcolors, C: cells, T: text,
 					}}); err != nil {
 						log.Fatal(err)
 					}

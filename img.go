@@ -8,17 +8,28 @@ import (
 )
 
 // SimplifyColors reduces the number of colors in an image to at most count.
-func SimplifyColors(img image.Image, count int) (image.Image, []color.RGBA) {
+func SimplifyColors(img image.Image, count int, extra ...color.RGBA) (image.Image, []color.RGBA) {
 	b := img.Bounds()
 	dst := image.NewRGBA(b)
 	if count < 1 || b.Empty() {
 		return dst, nil
 	}
 
-	pixels := make([]color.RGBA, 0, b.Dx()*b.Dy())
+	pixels := make([]color.RGBA, 0, b.Dx()*b.Dy()+len(extra)*200)
 	for y := b.Min.Y; y < b.Max.Y; y++ {
 		for x := b.Min.X; x < b.Max.X; x++ {
 			pixels = append(pixels, color.RGBAModel.Convert(img.At(x, y)).(color.RGBA))
+		}
+	}
+	seen := map[color.RGBA]bool{}
+	for _, c := range extra {
+		c = color.RGBAModel.Convert(c).(color.RGBA)
+		if seen[c] {
+			continue
+		}
+		seen[c] = true
+		for range 200 {
+			pixels = append(pixels, c)
 		}
 	}
 
@@ -99,6 +110,20 @@ func findClosestColor(c color.RGBA, palette []color.RGBA) color.RGBA {
 		da := int(c.A) - int(p.A)
 		if d := dr*dr + dg*dg + db*db + da*da; d < bestDist {
 			best, bestDist = p, d
+		}
+	}
+	return best
+}
+
+func closestPaletteIndex(c color.RGBA, palette []color.RGBA) int {
+	best, bestDist := 0, math.MaxInt
+	for i, p := range palette {
+		dr := int(c.R) - int(p.R)
+		dg := int(c.G) - int(p.G)
+		db := int(c.B) - int(p.B)
+		da := int(c.A) - int(p.A)
+		if d := dr*dr + dg*dg + db*db + da*da; d < bestDist {
+			best, bestDist = i, d
 		}
 	}
 	return best

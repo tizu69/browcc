@@ -24,7 +24,7 @@ local function cdist(a, b)
 	return dr * dr + dg * dg + db * db
 end
 local function texel(pal, p1, p2, p3, p4, p5, p6)
-	local px = {p1, p2, p3, p4, p5, p6}
+	local px = { p1, p2, p3, p4, p5, p6 }
 	local cand, seen = {}, {}
 	for i = 1, 6 do
 		local v = px[i]
@@ -67,7 +67,7 @@ local function texel(pal, p1, p2, p3, p4, p5, p6)
 
 	local function hasbit(m, bit) return m % (bit * 2) >= bit end
 	local charCode = 128
-	local bits = {1, 2, 4, 8, 16}
+	local bits = { 1, 2, 4, 8, 16 }
 	if hasbit(bestMask, 32) then
 		for k = 1, 5 do
 			if not hasbit(bestMask, bits[k]) then charCode = charCode + bits[k] end
@@ -106,6 +106,24 @@ on("redraw", function(d)
 		end
 		term.setCursorPos(1, cy)
 		term.blit(rtext, rfg, rbg)
+	end
+
+	for _, text in ipairs(d.T) do
+		local tx, ty, fg = text.X, text.Y, text.FG or 0
+		local row = d.C[ty * 3 - 2]
+		local t, fgs, bgs = "", "", ""
+		for i = 1, #text.Text do
+			local cx = tx + i - 1
+			local bg = 0
+			if row and row[cx * 2 - 1] then bg = row[cx * 2 - 1] end
+			t = t .. text.Text:sub(i, i)
+			fgs = fgs .. blitmap[fg]
+			bgs = bgs .. blitmap[bg]
+		end
+		if #t > 0 then
+			term.setCursorPos(tx, ty)
+			term.blit(t, fgs, bgs)
+		end
 	end
 end)
 
