@@ -141,6 +141,28 @@ thread(function()
 	os.pullEvent("term_resize")
 end)
 
+thread(function()
+	local ev = { os.pullEvent() }
+	local name = ev[1]
+	if name == "mouse_click" then
+		ws.send(textutils.serializeJSON({ t = "mouse_click", button = ev[2], x = ev[3], y = ev[4] }))
+	elseif name == "mouse_up" then
+		ws.send(textutils.serializeJSON({ t = "mouse_up", button = ev[2], x = ev[3], y = ev[4] }))
+	elseif name == "mouse_drag" then
+		ws.send(textutils.serializeJSON({ t = "mouse_drag", button = ev[2], x = ev[3], y = ev[4] }))
+	elseif name == "mouse_scroll" then
+		ws.send(textutils.serializeJSON({ t = "mouse_scroll", dir = ev[2], x = ev[3], y = ev[4] }))
+	elseif name == "key" then
+		ws.send(textutils.serializeJSON({ t = "key", key = ev[2], held = ev[3] }))
+	elseif name == "key_up" then
+		ws.send(textutils.serializeJSON({ t = "key_up", key = ev[2] }))
+	elseif name == "char" then
+		ws.send(textutils.serializeJSON({ t = "char", char = ev[2] }))
+	elseif name == "paste" then
+		ws.send(textutils.serializeJSON({ t = "paste", text = ev[2] }))
+	end
+end)
+
 if #arg > 0 then
 	ws.send(textutils.serializeJSON({ t = "navigate", url = arg[1] }))
 end

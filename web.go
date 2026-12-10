@@ -9,9 +9,11 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf16"
 
 	"github.com/go-rod/rod"
+	"github.com/go-rod/rod/lib/input"
 	"github.com/go-rod/rod/lib/launcher"
 	"github.com/go-rod/rod/lib/proto"
 )
@@ -39,27 +41,211 @@ var (
 )
 
 type Brow struct {
-	page *rod.Page
-	W, H int
+	page                   *rod.Page
+	W, H                   int
+	ctrl, alt, shift, meta bool
 }
 
 func NewBrow() *Brow {
 	b := &Brow{}
 	b.page = r.MustPage()
+	go func() {
+		for {
+			if b.page.GetContext().Err() != nil {
+				return
+			}
+			if err := b.page.AddStyleTag("", css); err != nil {
+				log.Println("cannot set style", err)
+			}
+			b.page.MustSetViewport(b.W*cellW, b.H*cellH, 1, true)
+			time.Sleep(2 * time.Second)
+		}
+	}()
 	return b
 }
 
-func (b *Brow) Close() { b.page.MustClose() }
-func (b *Brow) Navigate(url string) {
-	b.page.Navigate(url)
-	if err := b.page.AddStyleTag("", css); err != nil {
-		log.Println("cannot set style", err)
-	}
-}
+func (b *Brow) Close()              { b.page.MustClose() }
+func (b *Brow) Navigate(url string) { b.page.Navigate(url) }
 
 func (b *Brow) Resize(w, h int) {
 	b.page.MustSetViewport(w*cellW, h*cellH, 1, true)
 	b.W, b.H = w, h
+}
+
+func (b *Brow) cellToPx(x, y int) (float64, float64) {
+	return float64((x-1)*cellW) + float64(cellW)/2, float64((y-1)*cellH) + float64(cellH)/2
+}
+
+func ccMouseButton(btn int) proto.InputMouseButton {
+	switch btn {
+	case 2:
+		return proto.InputMouseButtonRight
+	case 3:
+		return proto.InputMouseButtonMiddle
+	default:
+		return proto.InputMouseButtonLeft
+	}
+}
+
+func (b *Brow) MouseClick(btn, x, y int) {
+	px, py := b.cellToPx(x, y)
+	b.page.Mouse.MustMoveTo(px, py).MustDown(ccMouseButton(btn))
+}
+
+func (b *Brow) MouseUp(btn, x, y int) {
+	px, py := b.cellToPx(x, y)
+	b.page.Mouse.MustMoveTo(px, py).MustUp(ccMouseButton(btn))
+}
+
+func (b *Brow) MouseDrag(btn, x, y int) {
+	px, py := b.cellToPx(x, y)
+	b.page.Mouse.MustMoveTo(px, py)
+}
+
+func (b *Brow) MouseScroll(dir, x, y int) {
+	px, py := b.cellToPx(x, y)
+	b.page.Mouse.MustMoveTo(px, py).MustScroll(0, float64(dir)*60)
+}
+
+func (b *Brow) Char(ch string) {
+	_ = b.page.InsertText(ch)
+}
+
+func (b *Brow) Paste(text string) {
+	_ = b.page.InsertText(text)
+}
+
+func isPrintableCCKey(code int) bool { return code >= 32 && code <= 96 }
+
+func (b *Brow) KeyDown(code int) {
+	k, ok := ccKey(code)
+	if !ok {
+		return
+	}
+	switch k {
+	case input.ControlLeft, input.ControlRight:
+		b.ctrl = true
+	case input.AltLeft, input.AltRight:
+		b.alt = true
+	case input.ShiftLeft, input.ShiftRight:
+		b.shift = true
+	case input.MetaLeft, input.MetaRight:
+		b.meta = true
+	}
+	// pintable keys are handled via char events unless a modifier is active
+	if isPrintableCCKey(code) && !b.ctrl && !b.alt && !b.meta {
+		return
+	}
+	_ = b.page.Keyboard.Press(k)
+}
+
+func (b *Brow) KeyUp(code int) {
+	k, ok := ccKey(code)
+	if !ok {
+		return
+	}
+	wasPrintableNoMod := isPrintableCCKey(code) && !b.ctrl && !b.alt && !b.meta
+	switch k {
+	case input.ControlLeft, input.ControlRight:
+		b.ctrl = false
+	case input.AltLeft, input.AltRight:
+		b.alt = false
+	case input.ShiftLeft, input.ShiftRight:
+		b.shift = false
+	case input.MetaLeft, input.MetaRight:
+		b.meta = false
+	}
+	if wasPrintableNoMod {
+		return
+	}
+	_ = b.page.Keyboard.Release(k)
+}
+
+func ccKey(code int) (input.Key, bool) {
+	switch code {
+	case 32:
+		return input.Space, true
+	case 39:
+		return input.Quote, true
+	case 44:
+		return input.Comma, true
+	case 45:
+		return input.Minus, true
+	case 46:
+		return input.Period, true
+	case 47:
+		return input.Slash, true
+	case 59:
+		return input.Semicolon, true
+	case 61:
+		return input.Equal, true
+	case 91:
+		return input.BracketLeft, true
+	case 92:
+		return input.Backslash, true
+	case 93:
+		return input.BracketRight, true
+	case 96:
+		return input.Backquote, true
+	case 256:
+		return input.Escape, true
+	case 257:
+		return input.Enter, true
+	case 258:
+		return input.Tab, true
+	case 259:
+		return input.Backspace, true
+	case 260:
+		return input.Insert, true
+	case 261:
+		return input.Delete, true
+	case 262:
+		return input.ArrowRight, true
+	case 263:
+		return input.ArrowLeft, true
+	case 264:
+		return input.ArrowDown, true
+	case 265:
+		return input.ArrowUp, true
+	case 266:
+		return input.PageUp, true
+	case 267:
+		return input.PageDown, true
+	case 268:
+		return input.Home, true
+	case 269:
+		return input.End, true
+	case 280:
+		return input.CapsLock, true
+	case 284:
+		return input.Pause, true
+	case 340:
+		return input.ShiftLeft, true
+	case 341:
+		return input.ControlLeft, true
+	case 342:
+		return input.AltLeft, true
+	case 343:
+		return input.MetaLeft, true
+	case 344:
+		return input.ShiftRight, true
+	case 345:
+		return input.ControlRight, true
+	case 346:
+		return input.AltRight, true
+	case 347:
+		return input.MetaRight, true
+	}
+	if code >= 48 && code <= 57 { // 0-9
+		return input.Key('0' + rune(code-48)), true
+	}
+	if code >= 65 && code <= 90 { // A-Z
+		return input.Key('A' + rune(code-65)), true
+	}
+	if code >= 290 && code <= 301 { // F1-F12
+		return input.F1 + input.Key(code-290), true
+	}
+	return 0, false
 }
 
 func (b *Brow) Capture() (image.Image, error) {

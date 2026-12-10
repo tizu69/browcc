@@ -106,6 +106,22 @@ func main() {
 				b.Resize(v.W, v.H)
 			case *Navigate:
 				b.Navigate(v.URL)
+			case *MouseClick:
+				b.MouseClick(v.Button, v.X, v.Y)
+			case *MouseUp:
+				b.MouseUp(v.Button, v.X, v.Y)
+			case *MouseDrag:
+				b.MouseDrag(v.Button, v.X, v.Y)
+			case *MouseScroll:
+				b.MouseScroll(v.Dir, v.X, v.Y)
+			case *Key:
+				b.KeyDown(v.Key)
+			case *KeyUp:
+				b.KeyUp(v.Key)
+			case *Char:
+				b.Char(v.Char)
+			case *Paste:
+				b.Paste(v.Text)
 			default:
 				cancel()
 				return
