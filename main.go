@@ -1,19 +1,28 @@
 package main
 
 import (
+	"context"
+	_ "embed"
 	"fmt"
 	"log"
 	"math"
+	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 	"unicode/utf16"
 
+	"github.com/coder/websocket"
+	"github.com/coder/websocket/wsjson"
 	"github.com/go-rod/rod"
 	"github.com/go-rod/rod/lib/launcher"
 	"github.com/go-rod/rod/lib/proto"
 )
+
+//go:embed client.lua
+var clientLua string
 
 const (
 	cols, rows   = 120, 40
@@ -31,6 +40,46 @@ const css = `*, *::before, *::after {
 }`
 
 func main() {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/browcc.lua", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain")
+		host := r.Host
+		if !strings.Contains(host, ":") {
+			host += ":8080"
+		}
+		fmt.Fprint(w, strings.ReplaceAll(clientLua, "%%HOST%%", host))
+	})
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		c, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			log.Fatal(err)
+		}
+		defer c.Close(websocket.StatusInternalError, "")
+
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+
+		err = wsjson.Write(ctx, c, map[string]any{
+			"t":    "redraw",
+			"cols": cols,
+			"rows": rows,
+		})
+		if err != nil {
+			log.Fatal(err)
+		}
+
+		for {
+			var v map[string]any
+			err := wsjson.Read(ctx, c, &v)
+			if err != nil {
+				log.Fatal(err)
+			}
+		}
+	})
+	log.Fatal(http.ListenAndServe(":8080", mux))
+}
+
+func start() {
 	url := "https://github.com"
 
 	l := launcher.New().Headless(false)
