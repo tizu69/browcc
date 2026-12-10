@@ -353,6 +353,19 @@ type TextRepresentation struct {
 	Color color.RGBA `json:"-"`
 }
 
+func toASCII(s string) string {
+	var b strings.Builder
+	b.Grow(len(s))
+	for _, r := range s {
+		if r >= 0x20 && r <= 0x7e {
+			b.WriteRune(r)
+		} else {
+			b.WriteByte('?')
+		}
+	}
+	return b.String()
+}
+
 func parseRGB(s string) (color.RGBA, bool) {
 	s = strings.TrimSpace(s)
 	a := 255
@@ -461,7 +474,7 @@ func (b *Brow) Text() ([]TextRepresentation, error) {
 		if start < 0 || end > len(u) {
 			continue
 		}
-		text := string(utf16.Decode(u[start:end]))
+		text := toASCII(string(utf16.Decode(u[start:end])))
 		if strings.TrimSpace(text) == "" {
 			continue
 		}
