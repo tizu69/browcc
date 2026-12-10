@@ -167,4 +167,29 @@ if #arg > 0 then
 	ws.send(textutils.serializeJSON({ t = "navigate", url = arg[1] }))
 end
 
-parallel.waitForAny(table.unpack(threads))
+pcall(parallel.waitForAny, table.unpack(threads))
+
+-- useless fade out because i felt fancy
+local old = {}
+for i = 0, 15 do
+	old[i] = { term.getPaletteColor(2 ^ i) }
+end
+for t = 1, 10 do
+	for i = 0, 15 do
+		local r = old[i][1] * (1 - t / 10)
+		local g = old[i][2] * (1 - t / 10)
+		local b = old[i][3] * (1 - t / 10)
+		r, g, b = math.max(17 / 255, r), math.max(17 / 255, g), math.max(17 / 255, b)
+		term.setPaletteColor(2 ^ i, r, g, b)
+	end
+	sleep()
+end
+sleep(0.5)
+
+for i = 0, 15 do
+	term.setPaletteColor(2 ^ i, term.nativePaletteColor(2 ^ i))
+end
+
+ws.close()
+term.clear()
+term.setCursorPos(1, 1)
