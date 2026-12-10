@@ -1,14 +1,12 @@
 package main
 
 import (
-	"bytes"
-	"image"
 	"image/color"
-	"image/png"
 	"log"
 	"math"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf16"
 
@@ -42,6 +40,7 @@ var (
 
 type Brow struct {
 	page                   *rod.Page
+	mu                     sync.RWMutex
 	W, H                   int
 	ctrl, alt, shift, meta bool
 }
@@ -57,7 +56,8 @@ func NewBrow() *Brow {
 			if err := b.page.AddStyleTag("", css); err != nil {
 				log.Println("cannot set style", err)
 			}
-			b.page.MustSetViewport(b.W*cellW, b.H*cellH, 1, true)
+			w, h := b.Size()
+			b.page.MustSetViewport(w*cellW, h*cellH, 1, true)
 			time.Sleep(2 * time.Second)
 		}
 	}()
@@ -67,9 +67,17 @@ func NewBrow() *Brow {
 func (b *Brow) Close()              { b.page.MustClose() }
 func (b *Brow) Navigate(url string) { b.page.Navigate(url) }
 
+func (b *Brow) Size() (int, int) {
+	b.mu.RLock()
+	defer b.mu.RUnlock()
+	return b.W, b.H
+}
+
 func (b *Brow) Resize(w, h int) {
 	b.page.MustSetViewport(w*cellW, h*cellH, 1, true)
+	b.mu.Lock()
 	b.W, b.H = w, h
+	b.mu.Unlock()
 }
 
 func (b *Brow) cellToPx(x, y int) (float64, float64) {
@@ -248,12 +256,8 @@ func ccKey(code int) (input.Key, bool) {
 	return 0, false
 }
 
-func (b *Brow) Capture() (image.Image, error) {
-	sb, err := b.page.Screenshot(false, nil)
-	if err != nil {
-		return nil, err
-	}
-	return png.Decode(bytes.NewReader(sb))
+func (b *Brow) Capture() ([]byte, error) {
+	return b.page.Screenshot(false, nil)
 }
 
 type TextRepresentation struct {
@@ -303,6 +307,7 @@ func parseRGB(s string) (color.RGBA, bool) {
 }
 
 func (b *Brow) Text() ([]TextRepresentation, error) {
+	w, h := b.Size()
 	snap, err := proto.DOMSnapshotCaptureSnapshot{
 		ComputedStyles: []string{"color", "visibility", "opacity", "display", "clip-path", "clip", "overflow-x", "overflow-y"},
 	}.Call(b.page)
@@ -360,7 +365,7 @@ func (b *Brow) Text() ([]TextRepresentation, error) {
 		x, y := box[0]-scrollX, box[1]-scrollY
 		col := int(math.Round(x/cellW)) + 1
 		row := int(math.Floor((y+box[3]/2)/cellH)) + 1
-		if col < 1 || col > b.W || row < 1 || row > b.H {
+		if col < 1 || col > w || row < 1 || row > h {
 			continue
 		}
 
