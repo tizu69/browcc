@@ -50,7 +50,7 @@ func main() {
 		defer cancel()
 
 		b := NewBrow()
-		b.Navigate("https://tweaked.cc")
+		b.Navigate("https://tizu.dev")
 
 		go func() {
 			ticker := time.NewTicker(time.Second)
@@ -66,9 +66,9 @@ func main() {
 					}
 					img, allcolors := SimplifyColors(img, 16)
 					cells := [][]int{}
-					for x := 0; x < b.W; x++ {
-						for y := 0; y < b.H*2; y++ {
-							c := img.At(x*cellW, y*cellH/2)
+					for x := 0; x < b.W*2; x++ {
+						for y := 0; y < b.H*3; y++ {
+							c := img.At(x*cellW/2, y*cellH/3)
 							rc := color.RGBAModel.Convert(c).(color.RGBA)
 							if len(cells) <= y {
 								cells = append(cells, []int{})

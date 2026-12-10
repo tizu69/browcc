@@ -19,20 +19,92 @@ end
 local blitmap = {}
 for i = 0, 15 do blitmap[i] = string.format("%x", i) end
 
-on("redraw", function(d)
-	for i = 1, 16 do
-		term.setPaletteColor(2 ^ (i - 1), d.P[i].R / 255, d.P[i].G / 255, d.P[i].B / 255)
-	end
-	for i = 1, #d.C, 2 do
-		local row = d.C[i]
-		local row2 = d.C[i + 1]
-		local rtext, rbg, rfg = "", "", ""
-		for i = 1, #row do
-			rtext = rtext .. "\x87"
-			rfg = rfg .. blitmap[row[i]]
-			rbg = rbg .. blitmap[row2[i]]
+local function cdist(a, b)
+	local dr, dg, db = a.R - b.R, a.G - b.G, a.B - b.B
+	return dr * dr + dg * dg + db * db
+end
+local function texel(pal, p1, p2, p3, p4, p5, p6)
+	local px = {p1, p2, p3, p4, p5, p6}
+	local cand, seen = {}, {}
+	for i = 1, 6 do
+		local v = px[i]
+		if not seen[v] then
+			seen[v] = true
+			cand[#cand + 1] = v
 		end
-		term.setCursorPos(1, i / 2)
+	end
+	if #cand == 1 then
+		return " ", cand[1], cand[1]
+	end
+
+	local bestErr = math.huge
+	local bestMask, bestFg, bestBg = 0, cand[1], cand[2] or cand[1]
+	for i = 1, #cand do
+		local fg = cand[i]
+		local fgC = pal[fg + 1]
+		for j = 1, #cand do
+			if i ~= j then
+				local bg = cand[j]
+				local bgC = pal[bg + 1]
+				local mask, err = 0, 0
+				for k = 1, 6 do
+					local pv = pal[px[k] + 1]
+					local de = cdist(pv, fgC)
+					local db = cdist(pv, bgC)
+					if de <= db then
+						mask = mask + 2 ^ (k - 1)
+						err = err + de
+					else
+						err = err + db
+					end
+				end
+				if err < bestErr then
+					bestErr, bestMask, bestFg, bestBg = err, mask, fg, bg
+				end
+			end
+		end
+	end
+
+	local function hasbit(m, bit) return m % (bit * 2) >= bit end
+	local charCode = 128
+	local bits = {1, 2, 4, 8, 16}
+	if hasbit(bestMask, 32) then
+		for k = 1, 5 do
+			if not hasbit(bestMask, bits[k]) then charCode = charCode + bits[k] end
+		end
+		return string.char(charCode), bestBg, bestFg
+	else
+		for k = 1, 5 do
+			if hasbit(bestMask, bits[k]) then charCode = charCode + bits[k] end
+		end
+		return string.char(charCode), bestFg, bestBg
+	end
+end
+
+on("redraw", function(d)
+	for i = 1, #d.P do
+		local c = d.P[i]
+		term.setPaletteColor(2 ^ (i - 1), c.R / 255, c.G / 255, c.B / 255)
+	end
+
+	local h = #d.C
+	local w = (#d.C > 0) and #d.C[1] or 0
+	for cy = 1, math.floor(h / 3) do
+		local row1 = d.C[cy * 3 - 2]
+		local row2 = d.C[cy * 3 - 1]
+		local row3 = d.C[cy * 3]
+		local rtext, rfg, rbg = "", "", ""
+		for cx = 1, math.floor(w / 2) do
+			local x1, x2 = cx * 2 - 1, cx * 2
+			local ch, fg, bg = texel(d.P,
+				row1[x1], row1[x2],
+				row2[x1], row2[x2],
+				row3[x1], row3[x2])
+			rtext = rtext .. ch
+			rfg = rfg .. blitmap[fg]
+			rbg = rbg .. blitmap[bg]
+		end
+		term.setCursorPos(1, cy)
 		term.blit(rtext, rfg, rbg)
 	end
 end)
