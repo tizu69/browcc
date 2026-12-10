@@ -191,5 +191,22 @@ for i = 0, 15 do
 end
 
 ws.close()
+term.setBackgroundColor(colors.black)
 term.clear()
-term.setCursorPos(1, 1)
+
+local logo = {
+	{ "           \x9f\x8f\x8f\x8f\x8f\x8f",                                  "00777777777ffffff", "fffffffffff444444" },
+	{ "\x88\x90\x97\x8f\x90\x8f\x9f\x8f\x90\x90\x90\x95\x97\x8c\x97\x8c\x95", "00ff0fff000ff0f0f", "ff00f000fff40f0f4" },
+	{ "\x9f\x86\x95\x8f\x95\x95\x95\x8f\x95\x96\x96\x95\x95\x8f\x95\x8f\x95", "f0ff00ff0ffffffff", "0f00ff00f00400004" },
+	{ "           \x8a\x8c\x8c\x8c\x8c\x8e",                                  "00000000000444444", "fffffffffffffffff" },
+}
+for i, row in ipairs(logo) do
+	term.setCursorPos(3, i + 1)
+	term.blit(row[1], row[2], row[3])
+end
+term.setCursorPos(1, #logo + 2)
+term.setTextColor(colors.gray)
+print("   \xA9 2026 Ruby H.")
+print("   g.tizu.dev/browcc")
+term.setCursorPos(1, #logo + 5)
+term.setTextColor(colors.white)
