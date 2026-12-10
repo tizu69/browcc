@@ -9,8 +9,9 @@ import (
 type msg interface{ typ() string }
 
 var msgs = map[string]func() msg{
-	"redraw": func() msg { return &Redraw{} },
-	"resize": func() msg { return &Resize{} },
+	"redraw":   func() msg { return &Redraw{} },
+	"resize":   func() msg { return &Resize{} },
+	"navigate": func() msg { return &Navigate{} },
 }
 
 type envelope struct{ msg }
@@ -63,3 +64,8 @@ func (Redraw) typ() string { return "redraw" }
 type Resize struct{ W, H int }
 
 func (Resize) typ() string { return "resize" }
+
+// Navigate is C -> S
+type Navigate struct{ URL string }
+
+func (Navigate) typ() string { return "navigate" }

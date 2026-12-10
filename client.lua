@@ -137,10 +137,12 @@ thread(function()
 end)
 thread(function()
 	local w, h = term.getSize()
-	ws.send(textutils.serializeJSON({
-		t = "resize", w = w, h = h
-	}))
+	ws.send(textutils.serializeJSON({ t = "resize", w = w, h = h }))
 	os.pullEvent("term_resize")
 end)
+
+if #arg > 0 then
+	ws.send(textutils.serializeJSON({ t = "navigate", url = arg[1] }))
+end
 
 parallel.waitForAny(table.unpack(threads))

@@ -50,7 +50,6 @@ func main() {
 		defer cancel()
 
 		b := NewBrow()
-		b.Navigate("https://tizu.dev")
 
 		go func() {
 			ticker := time.NewTicker(time.Second)
@@ -105,6 +104,8 @@ func main() {
 			switch v := v.msg.(type) {
 			case *Resize:
 				b.Resize(v.W, v.H)
+			case *Navigate:
+				b.Navigate(v.URL)
 			default:
 				cancel()
 				return

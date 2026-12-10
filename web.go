@@ -51,7 +51,7 @@ func NewBrow() *Brow {
 
 func (b *Brow) Close() { b.page.MustClose() }
 func (b *Brow) Navigate(url string) {
-	b.page.MustNavigate(url).MustWaitLoad()
+	b.page.Navigate(url)
 	if err := b.page.AddStyleTag("", css); err != nil {
 		log.Println("cannot set style", err)
 	}
