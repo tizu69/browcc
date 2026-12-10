@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"image/color"
 )
 
 type msg interface{ typ() string }
@@ -49,10 +50,15 @@ func (e envelope) MarshalJSON() ([]byte, error) {
 	return json.Marshal(fields)
 }
 
-type Redraw struct{ Cols, Rows int }
+// Redraw is S -> C
+type Redraw struct {
+	P []color.RGBA
+	C [][]int
+}
 
 func (Redraw) typ() string { return "redraw" }
 
+// Resize is C -> S
 type Resize struct{ W, H int }
 
 func (Resize) typ() string { return "resize" }

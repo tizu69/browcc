@@ -4,18 +4,32 @@ import (
 	"context"
 	_ "embed"
 	"fmt"
+	"image/color"
 	"log"
 	"net/http"
+	"os"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
+	"github.com/go-rod/rod"
+	"github.com/go-rod/rod/lib/launcher"
 )
 
 //go:embed client.lua
 var clientLua string
 
 func main() {
+	l = launcher.New().Headless(false)
+	if bin := os.Getenv("CHROME_BIN"); bin != "" {
+		l = l.Bin(bin)
+	}
+	r = rod.New().ControlURL(l.MustLaunch()).MustConnect()
+	defer r.Close()
+	defer l.Cleanup()
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("/browcc.lua", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain")
@@ -35,10 +49,42 @@ func main() {
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 
-		err = wsjson.Write(ctx, c, Redraw{Cols: cols, Rows: rows})
-		if err != nil {
-			log.Fatal(err)
-		}
+		b := NewBrow()
+		b.Navigate("https://tweaked.cc")
+
+		go func() {
+			ticker := time.NewTicker(time.Second)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-ticker.C:
+					img, err := b.Capture()
+					if err != nil {
+						log.Fatal(err)
+					}
+					img, allcolors := SimplifyColors(img, 16)
+					cells := [][]int{}
+					for x := 0; x < b.W; x++ {
+						for y := 0; y < b.H*2; y++ {
+							c := img.At(x*cellW, y*cellH/2)
+							rc := color.RGBAModel.Convert(c).(color.RGBA)
+							if len(cells) <= y {
+								cells = append(cells, []int{})
+							}
+							cells[y] = append(cells[y], slices.Index(allcolors, rc))
+						}
+					}
+					if err := wsjson.Write(ctx, c, envelope{Redraw{
+						P: allcolors,
+						C: cells,
+					}}); err != nil {
+						log.Fatal(err)
+					}
+				}
+			}
+		}()
 
 		for {
 			var v envelope
@@ -48,7 +94,7 @@ func main() {
 			}
 			switch v := v.msg.(type) {
 			case *Resize:
-				log.Println("resize", v.W, v.H)
+				b.Resize(v.W, v.H)
 			default:
 				cancel()
 				return

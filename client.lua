@@ -16,8 +16,25 @@ local function thread(f)
 	end)
 end
 
+local blitmap = {}
+for i = 0, 15 do blitmap[i] = string.format("%x", i) end
+
 on("redraw", function(d)
-	print(d.Cols, d.Rows)
+	for i = 1, 16 do
+		term.setPaletteColor(2 ^ (i - 1), d.P[i].R / 255, d.P[i].G / 255, d.P[i].B / 255)
+	end
+	for i = 1, #d.C, 2 do
+		local row = d.C[i]
+		local row2 = d.C[i + 1]
+		local rtext, rbg, rfg = "", "", ""
+		for i = 1, #row do
+			rtext = rtext .. "\x87"
+			rfg = rfg .. blitmap[row[i]]
+			rbg = rbg .. blitmap[row2[i]]
+		end
+		term.setCursorPos(1, i / 2)
+		term.blit(rtext, rfg, rbg)
+	end
 end)
 
 thread(function()
