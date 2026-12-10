@@ -81,7 +81,12 @@ local function texel(pal, p1, p2, p3, p4, p5, p6)
 	end
 end
 
+
+local frozen = false
+
 on("redraw", function(d)
+	if frozen then return end
+
 	for i = 1, #d.P do
 		local c = d.P[i]
 		term.setPaletteColor(2 ^ (i - 1), c.R / 255, c.G / 255, c.B / 255)
@@ -141,6 +146,10 @@ thread(function()
 	os.pullEvent("term_resize")
 end)
 
+local ctrlHeld, altHeld = false, false
+local function isCtrl(k) return k == keys.leftCtrl or k == keys.rightCtrl end
+local function isAlt(k) return k == keys.leftAlt or k == keys.rightAlt end
+
 thread(function()
 	local ev = { os.pullEvent() }
 	local name = ev[1]
@@ -153,11 +162,39 @@ thread(function()
 	elseif name == "mouse_scroll" then
 		ws.send(textutils.serializeJSON({ t = "mouse_scroll", dir = ev[2], x = ev[3], y = ev[4] }))
 	elseif name == "key" then
-		ws.send(textutils.serializeJSON({ t = "key", key = ev[2], held = ev[3] }))
+		local k = ev[2]
+		if isCtrl(k) then ctrlHeld = true end
+		if isAlt(k) then altHeld = true end
+		if altHeld and k == keys.left then
+			ws.send(textutils.serializeJSON({ t = "back" }))
+			return
+		elseif ctrlHeld and (k == keys.q or k == keys.w) then
+			return true
+		elseif ctrlHeld and k == keys.l then
+			local _, h = term.getSize()
+			term.setCursorPos(1, h)
+			term.setBackgroundColor(colors.black)
+			term.setTextColor(colors.white)
+			term.clearLine()
+			term.write("URL: ")
+			frozen = true
+			local url = read()
+			frozen = false
+			if url and url ~= "" then
+				ws.send(textutils.serializeJSON({ t = "navigate", url = url }))
+			end
+			return
+		end
+		ws.send(textutils.serializeJSON({ t = "key", key = k, held = ev[3] }))
 	elseif name == "key_up" then
-		ws.send(textutils.serializeJSON({ t = "key_up", key = ev[2] }))
+		local k = ev[2]
+		if isCtrl(k) then ctrlHeld = false end
+		if isAlt(k) then altHeld = false end
+		ws.send(textutils.serializeJSON({ t = "key_up", key = k }))
 	elseif name == "char" then
-		ws.send(textutils.serializeJSON({ t = "char", char = ev[2] }))
+		if not ctrlHeld and not altHeld then
+			ws.send(textutils.serializeJSON({ t = "char", char = ev[2] }))
+		end
 	elseif name == "paste" then
 		ws.send(textutils.serializeJSON({ t = "paste", text = ev[2] }))
 	end

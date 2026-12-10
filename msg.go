@@ -12,6 +12,7 @@ var msgs = map[string]func() msg{
 	"redraw":       func() msg { return &Redraw{} },
 	"resize":       func() msg { return &Resize{} },
 	"navigate":     func() msg { return &Navigate{} },
+	"back":         func() msg { return &Back{} },
 	"mouse_click":  func() msg { return &MouseClick{} },
 	"mouse_up":     func() msg { return &MouseUp{} },
 	"mouse_drag":   func() msg { return &MouseDrag{} },
@@ -77,6 +78,11 @@ func (Resize) typ() string { return "resize" }
 type Navigate struct{ URL string }
 
 func (Navigate) typ() string { return "navigate" }
+
+// Back is C -> S
+type Back struct{}
+
+func (Back) typ() string { return "back" }
 
 // MouseClick is C -> S
 type MouseClick struct{ Button, X, Y int }

@@ -154,6 +154,8 @@ func main() {
 				b.Resize(v.W, v.H)
 			case *Navigate:
 				b.Navigate(v.URL)
+			case *Back:
+				b.GoBack()
 			case *MouseClick:
 				b.MouseClick(v.Button, v.X, v.Y)
 			case *MouseUp:

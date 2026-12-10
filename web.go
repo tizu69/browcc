@@ -134,6 +134,13 @@ func (b *Brow) Navigate(url string) {
 	p.Navigate(url)
 }
 
+func (b *Brow) GoBack() {
+	b.mu.RLock()
+	p := b.page
+	b.mu.RUnlock()
+	_ = p.NavigateBack()
+}
+
 func (b *Brow) pageRef() *rod.Page {
 	b.mu.RLock()
 	defer b.mu.RUnlock()
