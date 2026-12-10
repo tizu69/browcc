@@ -1,7 +1,10 @@
-local ws, err = http.websocket("ws://%%HOST%%")
+local ws, err = http.websocket("wss://%%HOST%%")
 if err then
-	error(err, 0)
-	return
+	ws, err = http.websocket("ws://%%HOST%%")
+	if err then
+		error(err, 0)
+		return
+	end
 end
 
 local handlers = {}
