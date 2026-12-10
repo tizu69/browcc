@@ -29,6 +29,7 @@ var (
 	frameIntervalFlag = flag.Duration("interval", 100, "frame interval ms")
 	addrFlag          = flag.String("addr", ":8080", "listen address")
 	chromeBinFlag     = flag.String("chrome-bin", "", "chrome binary path (optional)")
+	headfulFlag       = flag.Bool("headful", false, "whether to run the browser with a gui")
 )
 
 func main() {
@@ -37,7 +38,11 @@ func main() {
 		frameInterval = *frameIntervalFlag * time.Millisecond
 	}
 
-	l = launcher.New()
+	if *headfulFlag {
+		log.Println("running in headful mode, window will open when you run the client")
+	}
+
+	l = launcher.New().Headless(!*headfulFlag)
 	if bin := *chromeBinFlag; bin != "" {
 		l = l.Bin(bin)
 	}
