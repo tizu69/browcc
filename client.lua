@@ -17,7 +17,7 @@ local function thread(f)
 end
 
 on("redraw", function(d)
-	print(d.cols, d.rows)
+	print(d.Cols, d.Rows)
 end)
 
 thread(function()
